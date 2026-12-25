@@ -39,6 +39,9 @@ RUN set -e \
     && rm -rf DM shared jre64 AMC jConnect-16_1 DataAccess64 DBISQL-17_0 WLA WS-16_1 SYSAM-2_0 jutils-3_0 features.log data log SYBDIAG Sybase_Install_Registry certificates SYBASE.csh SYBASE.env \
     && cd ASE-16_1 \
     && rm -rf lib xappdefaults ThirdPartyLegal upgrade sysam sybhelp jobscheduler init \
+    && cd locales \
+    && find . -mindepth 1 -maxdepth 1 -type d ! -name us_english ! -name unicode -exec rm -rf {} + \
+    && cd .. \
     && cd bin \
     && find . -mindepth 1 -maxdepth 1 ! -name dataserver ! -name srvbuildres ! -name sqllocres ! -name startserver ! -name langinstall ! -name charset -exec rm -rf {} + \
     && cd ../../OCS-16_1 \
@@ -48,7 +51,10 @@ RUN set -e \
     && cd ../lib3p64 \
     && find . -mindepth 1 -maxdepth 1 ! -name libsapcrypto.so ! -name libslcryptokernel.so -exec rm -rf {} + \
     && cd /opt/sap \
-    && rm -f ASE-16_1/scripts/instbaldr.sql \
+    && rm -f ASE-16_1/scripts/instbaldr.sql ASE-16_1/scripts/uninstmsgs.ebf \
+    && cd locales/message \
+    && find . -mindepth 1 -maxdepth 1 -type d ! -name us_english -exec rm -rf {} + \
+    && cd /opt/sap \
     && chmod +x entrypoint.sh \
     && for b in ASE-16_1/bin/dataserver ASE-16_1/bin/srvbuildres ASE-16_1/bin/sqllocres ASE-16_1/bin/startserver ASE-16_1/bin/langinstall ASE-16_1/bin/charset OCS-16_1/bin/isql OCS-16_1/lib3p64/libsapcrypto.so OCS-16_1/lib3p64/libslcryptokernel.so; do /usr/local/bin/upx -q "$b" || echo "upx skipped: $b"; done \
     && rm -f /usr/local/bin/upx
