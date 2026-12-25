@@ -55,8 +55,20 @@ RUN set -e \
     && cd locales/message \
     && find . -mindepth 1 -maxdepth 1 -type d ! -name us_english -exec rm -rf {} + \
     && cd /opt/sap \
+    && cd ASE-16_1/scripts \
+    && rm -rf deckanji eucjis iso_1 sjis \
+    && rm -f installpubs2 installpubs3 installjpubs installintpubs installjsdb installpix2 installwlprofiler installpcidb installdbextend installdbccdb installdbccalt ins_syn_sql installsybdsamdb installmsgsvss installSQLScriptProc installupgrade \
+    && cd /opt/sap \
+    && cd charsets \
+    && rm -rf big5 big5hk cp932 cp936 cp949 cp950 deckanji euccns eucgb eucjis eucksc gb18030 sjis \
+    && cd utf8 \
+    && rm -f big5.ctb big5hk.ctb cp932.ctb cp936.ctb cp949.ctb cp950.ctb deckanji.ctb euccns.ctb eucgb.ctb eucjis.ctb eucksc.ctb gb18030.ctb sjis.ctb \
+    && cd ../unicode \
+    && rm -f big5hk.uct cp300.uct cp834.uct cp835.uct cp837.uct cp932.uct cp932ms.uct cp932ms2.uct cp936.uct cp949.uct cp950.uct euccns.uct eucgb.uct eucksc.uct gb18030.uct sjis.uct \
+    && cd /opt/sap \
+    && rm -f ASE-16_1/locales/unicode/mda/mda_ja_JP.lcu ASE-16_1/locales/unicode/mda/mda_zh_CN.lcu \
     && chmod +x entrypoint.sh \
-    && for b in ASE-16_1/bin/dataserver ASE-16_1/bin/srvbuildres ASE-16_1/bin/sqllocres ASE-16_1/bin/startserver ASE-16_1/bin/langinstall ASE-16_1/bin/charset OCS-16_1/bin/isql OCS-16_1/lib3p64/libsapcrypto.so OCS-16_1/lib3p64/libslcryptokernel.so; do /usr/local/bin/upx -q "$b" || echo "upx skipped: $b"; done \
+    && for b in ASE-16_1/bin/dataserver ASE-16_1/bin/srvbuildres ASE-16_1/bin/sqllocres ASE-16_1/bin/startserver ASE-16_1/bin/langinstall ASE-16_1/bin/charset OCS-16_1/bin/isql OCS-16_1/lib3p64/libsapcrypto.so OCS-16_1/lib3p64/libslcryptokernel.so; do /usr/local/bin/upx -q --lzma "$b" || echo "upx skipped: $b"; done \
     && rm -f /usr/local/bin/upx
 
 FROM registry.access.redhat.com/ubi9/ubi-minimal:latest AS pkgs
@@ -75,6 +87,10 @@ RUN microdnf install -y libaio pam procps-ng findutils \
     && ln -s usr/lib64 /out/lib64 \
     && ln -s bash /out/usr/bin/sh \
     && chmod 1777 /out/tmp /out/var/tmp
+COPY upx /usr/local/bin/upx
+RUN set -e \
+    && /usr/local/bin/upx -q --lzma /out/usr/bin/bash /out/usr/bin/coreutils /out/usr/bin/find /out/usr/bin/grep /out/usr/bin/sed /out/usr/bin/pgrep /out/usr/bin/pkill \
+    && rm -f /usr/local/bin/upx
 
 FROM scratch
 ENV LANG=C \
