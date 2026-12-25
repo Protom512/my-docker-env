@@ -41,3 +41,6 @@ claude-*.log
 claude-*.cmd
 claude-*.ps1
 claude_code_prompt.md
+.claude/
+.serena/
+*.patch
