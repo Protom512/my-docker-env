@@ -89,3 +89,7 @@ help:
 	@echo ""
 	@echo "Example:"
 	@echo "  make ASE_SA_PASSWORD=MyPassword123 test"
+
+build-slim:
+	@echo "Building ASE slim Docker image..."
+	podman build --pull=never -t $(IMAGE_NAME):slim -f ase/Dockerfile.slim ./ase

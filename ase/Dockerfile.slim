@@ -1,0 +1,87 @@
+FROM registry.access.redhat.com/ubi9/ubi-minimal:latest AS base
+ENV LANG=C
+RUN microdnf install -y shadow-utils tar gzip findutils\
+    && useradd sybase \
+    && mkdir /opt/sap
+
+FROM base AS source
+WORKDIR /tmp
+RUN set -x \
+    && curl -OLS https://d1cuw2q49dpd0p.cloudfront.net/ASE16/Current/ASE_Suite.linuxamd64.tgz \
+    && mkdir -p /opt/tmp/ \
+    && tar xfz ASE_Suite.linuxamd64.tgz -C /opt/tmp/ \
+    && rm -rf ASE_Suite.linuxamd64.tgz
+
+FROM busybox AS version
+COPY --from=source /opt/tmp/archives/version.txt /
+
+FROM source AS installer
+ADD sap-response.txt /tmp/
+RUN /opt/tmp/setup.bin -i silent \
+    -f /tmp/sap-response.txt \
+    -DAGREE_TO_SAP_LICENSE=true \
+    -DRUN_SILENT=true
+RUN touch /opt/sap/interfaces
+RUN rm -rf \
+        /opt/sap/ASE-16_1/bin/diagserver \
+        /opt/sap/sybuninstall \
+        /opt/sap/ASE-16_1/sample/ \
+        /opt/sap/ASE-16_1/symlib/ \
+    && find /opt/sap -type f \
+        \( -name 'sqlupgrade*' -o -name 'sqlupgraderes*' -o -name 'preupgrade*' \) \
+        -delete
+
+FROM installer AS pruned
+COPY upx /usr/local/bin/upx
+COPY entrypoint.sh /opt/sap/entrypoint.sh
+RUN set -e \
+    && cd /opt/sap \
+    && rm -rf DM shared jre64 AMC jConnect-16_1 DataAccess64 DBISQL-17_0 WLA WS-16_1 SYSAM-2_0 jutils-3_0 features.log data log SYBDIAG Sybase_Install_Registry certificates SYBASE.csh SYBASE.env \
+    && cd ASE-16_1 \
+    && rm -rf lib xappdefaults ThirdPartyLegal upgrade sysam sybhelp jobscheduler init \
+    && cd bin \
+    && find . -mindepth 1 -maxdepth 1 ! -name dataserver ! -name srvbuildres ! -name sqllocres ! -name startserver ! -name langinstall ! -name charset -exec rm -rf {} + \
+    && cd ../../OCS-16_1 \
+    && rm -rf devlib devlib3p64 lib lib3p python sample perl include config php scripts sybhelp xappdefaults \
+    && cd bin \
+    && find . -mindepth 1 -maxdepth 1 ! -name isql -exec rm -rf {} + \
+    && cd ../lib3p64 \
+    && find . -mindepth 1 -maxdepth 1 ! -name libsapcrypto.so ! -name libslcryptokernel.so -exec rm -rf {} + \
+    && cd /opt/sap \
+    && rm -f ASE-16_1/scripts/instbaldr.sql \
+    && chmod +x entrypoint.sh \
+    && for b in ASE-16_1/bin/dataserver ASE-16_1/bin/srvbuildres ASE-16_1/bin/sqllocres ASE-16_1/bin/startserver ASE-16_1/bin/langinstall ASE-16_1/bin/charset OCS-16_1/bin/isql OCS-16_1/lib3p64/libsapcrypto.so OCS-16_1/lib3p64/libslcryptokernel.so; do /usr/local/bin/upx -q "$b" || echo "upx skipped: $b"; done \
+    && rm -f /usr/local/bin/upx
+
+FROM registry.access.redhat.com/ubi9/ubi-minimal:latest AS pkgs
+RUN microdnf install -y libaio pam procps-ng findutils \
+    && useradd -u 1000 sybase \
+    && mkdir -p /out/usr/bin /out/usr/lib64 /out/etc /out/tmp /out/var/tmp /out/opt/sap /out/docker-entrypoint-initdb.d \
+    && cp -a /usr/lib64/ld-* /usr/lib64/libc-* /usr/lib64/libc.so.* /usr/lib64/libm-* /usr/lib64/libm.so.* /usr/lib64/libpthread-* /usr/lib64/libpthread.so.* /usr/lib64/libdl-* /usr/lib64/libdl.so.* /usr/lib64/librt-* /usr/lib64/librt.so.* /usr/lib64/libresolv-* /usr/lib64/libresolv.so.* /out/usr/lib64/ \
+    && cp -a /usr/lib64/libnss_* /out/usr/lib64/ || true \
+    && cp -a /usr/lib64/libstdc++* /usr/lib64/libgcc_s* /usr/lib64/libtinfo* /usr/lib64/libselinux* /usr/lib64/libpcre* /usr/lib64/libaio* /usr/lib64/libpam* /usr/lib64/libaudit* /usr/lib64/libeconf* /usr/lib64/libcap-ng* /usr/lib64/libprocps* /usr/lib64/libsystemd* /usr/lib64/libcap* /usr/lib64/libgcrypt* /usr/lib64/liblzma* /usr/lib64/libzstd* /usr/lib64/liblz4* /usr/lib64/libgpg-error* /usr/lib64/libacl* /usr/lib64/libattr* /out/usr/lib64/ \
+    && cp -a /usr/bin/bash /usr/bin/find /usr/bin/pgrep /usr/bin/pkill /usr/bin/printenv /usr/bin/tr /usr/bin/head /usr/bin/tail /usr/bin/date /usr/bin/sleep /usr/bin/mktemp /usr/bin/cat /usr/bin/rm /usr/bin/touch /usr/bin/mkdir /usr/bin/chown /usr/bin/chmod /usr/bin/wc /usr/bin/sort /usr/bin/env /usr/bin/cp /usr/bin/grep /usr/bin/sed /usr/bin/ls /out/usr/bin/ \
+    && cp -a /usr/bin/coreutils /out/usr/bin/ \
+    && cp -a /etc/passwd /etc/group /etc/ld.so.cache /out/etc/ \
+    && cp -a /etc/pam.d /out/etc/ \
+    && printf 'passwd: files\ngroup: files\nhosts: files dns\n' > /out/etc/nsswitch.conf \
+    && ln -s usr/bin /out/bin \
+    && ln -s usr/lib64 /out/lib64 \
+    && ln -s bash /out/usr/bin/sh \
+    && chmod 1777 /out/tmp /out/var/tmp
+
+FROM scratch
+ENV LANG=C \
+    SYBASE=/opt/sap \
+    SYBASE_OCS=OCS-16_1 \
+    SYBASE_ASE=ASE-16_1 \
+    SYBROOT=/opt/sap \
+    PATH=/opt/sap/ASE-16_1/bin:/opt/sap/ASE-16_1/install:/opt/sap/OCS-16_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LD_LIBRARY_PATH=/opt/sap/OCS-16_1/lib:/opt/sap/OCS-16_1/lib3p64:/opt/sap/OCS-16_1/lib3p:/opt/sap/ASE-16_1/lib:/opt/sap/DataAccess64/ODBC/lib
+WORKDIR /opt/sap
+COPY --from=pruned /opt/sap /opt/sap
+COPY --from=pkgs /out/ /
+EXPOSE 5000
+HEALTHCHECK --interval=15s --timeout=10s --start-period=180s --retries=20 \
+    CMD bash -c 'pgrep -f "dataserver.*-s" >/dev/null && source /opt/sap/SYBASE.sh && printf "SELECT 1\nGO\n" | isql -S "${ASE_DS_NAME:-MYSYBASE}" -Usa -P "${ASE_SA_PASSWORD}" -b -w 10 >/dev/null 2>&1' || exit 1
+ENTRYPOINT ["/bin/bash", "/opt/sap/entrypoint.sh"]
