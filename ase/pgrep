@@ -1,0 +1,15 @@
+#!/bin/bash
+p="$1"
+[ "$p" = "-f" ] && shift
+p="$1"
+[ -z "$p" ] && exit 2
+self=$$
+hits=""
+for d in /proc/[0-9]*; do
+    [ "${d#/proc/}" = "$self" ] && continue
+    c=$(tr '\0' ' ' <"$d/cmdline" 2>/dev/null) || continue
+    [[ "$c" =~ $p ]] && hits="$hits ${d#/proc/}"
+done
+[ -n "$hits" ] || exit 1
+printf '%s\n' $hits | sort -n
+exit 0
