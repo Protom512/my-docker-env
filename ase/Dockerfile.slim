@@ -37,12 +37,12 @@ RUN set -e \
     && cd /opt/sap \
     && rm -rf DM shared jre64 AMC jConnect-16_1 DataAccess64 DBISQL-17_0 WLA WS-16_1 SYSAM-2_0 jutils-3_0 features.log data log SYBDIAG Sybase_Install_Registry certificates SYBASE.csh SYBASE.env \
     && cd ASE-16_1 \
-    && rm -rf lib xappdefaults ThirdPartyLegal upgrade sysam sybhelp jobscheduler init \
+    && rm -rf lib xappdefaults ThirdPartyLegal upgrade sysam sybhelp jobscheduler init esplib certificates \
     && cd locales \
     && find . -mindepth 1 -maxdepth 1 -type d ! -name us_english ! -name unicode -exec rm -rf {} + \
     && cd .. \
     && cd bin \
-    && find . -mindepth 1 -maxdepth 1 ! -name dataserver ! -name srvbuildres ! -name sqllocres ! -name startserver ! -name langinstall -exec rm -rf {} + \
+    && find . -mindepth 1 -maxdepth 1 ! -name dataserver ! -name srvbuildres ! -name sqllocres ! -name startserver ! -name charset -exec rm -rf {} + \
     && cd ../../OCS-16_1 \
     && rm -rf devlib devlib3p64 lib lib3p python sample perl include config php scripts sybhelp xappdefaults \
     && cd bin \
@@ -60,13 +60,16 @@ RUN set -e \
     && cd /opt/sap \
     && cd charsets \
     && rm -rf big5 big5hk cp932 cp936 cp949 cp950 deckanji euccns eucgb eucjis eucksc gb18030 sjis \
-    && find . -mindepth 1 -maxdepth 1 -type d ! -name ascii_8 ! -name iso_1 ! -name cp850 ! -name cp852 ! -name roman8 ! -name utf8 ! -name unicode -exec rm -rf {} + \
+    && find . -mindepth 1 -maxdepth 1 -type d ! -name ascii_8 ! -name iso_1 ! -name cp850 ! -name cp852 ! -name roman8 ! -name utf8 ! -name unicode ! -name cp437 ! -name mac -exec rm -rf {} + \
     && cd utf8 \
     && rm -f big5.ctb big5hk.ctb cp932.ctb cp936.ctb cp949.ctb cp950.ctb deckanji.ctb euccns.ctb eucgb.ctb eucjis.ctb eucksc.ctb gb18030.ctb sjis.ctb \
     && cd ../unicode \
     && rm -f big5hk.uct cp300.uct cp834.uct cp835.uct cp837.uct cp932.uct cp932ms.uct cp932ms2.uct cp936.uct cp949.uct cp950.uct euccns.uct eucgb.uct eucksc.uct gb18030.uct sjis.uct \
     && cd /opt/sap \
     && rm -f ASE-16_1/locales/unicode/mda/mda_ja_JP.lcu ASE-16_1/locales/unicode/mda/mda_zh_CN.lcu \
+    && microdnf install -y binutils \
+    && strip --strip-all ASE-16_1/bin/dataserver \
+    && strip --strip-unneeded OCS-16_1/lib3p64/libsapcrypto.so OCS-16_1/lib3p64/libslcryptokernel.so \
     && chmod +x entrypoint.sh
 
 FROM pruned AS payload
@@ -94,6 +97,12 @@ COPY pgrep /out/usr/bin/pgrep
 RUN set -e \
     && chmod 755 /out/usr/bin/pgrep \
     && /usr/local/bin/upx -q --lzma /out/usr/bin/bash /out/usr/bin/coreutils /out/usr/bin/find /out/usr/bin/tar /out/usr/bin/xz \
+    && for f in $(find /out/usr/lib64 -maxdepth 1 -type f); do \
+        case $f in \
+            *libc.so.6*|*ld-linux*|*libpthread*|*libdl.so*|*librt.so*|*libresolv*|*libnss*|*libm.so*) ;; \
+            *) /usr/local/bin/upx -q --lzma "$f" || true ;; \
+        esac; \
+    done \
     && rm -f /usr/local/bin/upx
 
 FROM scratch
